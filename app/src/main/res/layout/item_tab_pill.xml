@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="155dp"
+    android:layout_height="34dp"
+    android:layout_marginEnd="6dp"
+    android:background="@drawable/bg_tab_inactive"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="10dp"
+    android:paddingEnd="6dp">
+
+    <ImageView
+        android:id="@+id/iv_tab_icon"
+        android:layout_width="15dp"
+        android:layout_height="15dp"
+        android:src="@drawable/ic_globe" />
+
+    <TextView
+        android:id="@+id/tv_tab_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:layout_marginEnd="4dp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="@string/new_tab"
+        android:textColor="@color/text_primary"
+        android:textSize="12sp" />
+
+    <ImageButton
+        android:id="@+id/btn_tab_lock"
+        android:layout_width="26dp"
+        android:layout_height="26dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="Bloquear pestaña"
+        android:padding="4dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_lock_open" />
+</LinearLayout>

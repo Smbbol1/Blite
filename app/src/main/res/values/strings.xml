@@ -1,4 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Mi aplicación</string>
-    <string name="placeholder_message">Base nativa lista para añadir funciones y diseño.</string>
+    <string name="app_name">Blite</string>
+    <string name="search_hint">Busca o escribe una URL</string>
+    <string name="search_mini_hint">Busca o escribe ...</string>
+    <string name="add_shortcut">Añadir</string>
+    <string name="new_tab">Nueva pestaña</string>
+    <string name="copy_error">Copiar error</string>
+    <string name="crash_title">Error inesperado en Blite</string>
+    <string name="crash_subtitle">Se ha capturado el fallo técnico para diagnóstico.</string>
+    <string name="btn_copy_error">Copiar error</string>
+    <string name="btn_restart_app">Reiniciar Blite</string>
+    <string name="msg_copied">Error copiado al portapapeles</string>
 </resources>

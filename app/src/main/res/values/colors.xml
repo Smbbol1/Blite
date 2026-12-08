@@ -1,4 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand_primary">#3157A4</color>
-    <color name="text_secondary">#5F6368</color>
+    <color name="bg_primary">#121212</color>
+    <color name="bg_amoled">#000000</color>
+    <color name="bg_surface">#242422</color>
+    <color name="bg_surface_elevated">#2E2E2B</color>
+    <color name="border_subtle">#333330</color>
+    <color name="accent_gold">#E0B654</color>
+    <color name="accent_gold_dim">#59E0B654</color>
+    <color name="text_primary">#F2F0EA</color>
+    <color name="text_secondary">#9E9C95</color>
+    <color name="blob_olive">#1F2617</color>
+    <color name="blob_amber">#292112</color>
+    <color name="error_bg">#2B1215</color>
+    <color name="error_text">#FF8A80</color>
+    <color name="crash_bg">#0D0D0D</color>
+    <color name="crash_accent">#E0B654</color>
+    <color name="crash_card">#1C1C1A</color>
+    <color name="white_soft">#E0E0E0</color>
+    <color name="white_pure">#FFFFFF</color>
+    <color name="green_primary">#4CAF50</color>
 </resources>
