@@ -23,7 +23,9 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
+import android.webkit.PermissionRequest
 import android.webkit.URLUtil
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -39,6 +41,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -66,6 +69,46 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tabsContainer: LinearLayout
     private lateinit var etBottomUrl: EditText
     private lateinit var tvTabCounter: TextView
+
+    private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingCameraUri: Uri? = null
+    private var pendingWebPermissionRequest: PermissionRequest? = null
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val results = mutableListOf<Uri>()
+        if (result.resultCode == RESULT_OK) {
+            val data = result.data
+            val clipData = data?.clipData
+            if (clipData != null) {
+                for (i in 0 until clipData.itemCount) {
+                    clipData.getItemAt(i).uri?.let { results.add(it) }
+                }
+            } else if (data?.data != null) {
+                data.data?.let { results.add(it) }
+            } else {
+                pendingCameraUri?.let { results.add(it) }
+            }
+        }
+        fileUploadCallback?.onReceiveValue(if (results.isEmpty()) null else results.toTypedArray())
+        fileUploadCallback = null
+        pendingCameraUri = null
+    }
+
+    private val cameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val webReq = pendingWebPermissionRequest
+        if (webReq != null) {
+            if (granted) webReq.grant(webReq.resources) else webReq.deny()
+            pendingWebPermissionRequest = null
+            return@registerForActivityResult
+        }
+        launchHybridFileChooser(granted)
+    }
+
+    private var pendingFileChooserParams: WebChromeClient.FileChooserParams? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -308,24 +351,57 @@ class MainActivity : AppCompatActivity() {
         s.useWideViewPort = true
         s.loadWithOverviewMode = true
         s.mediaPlaybackRequiresUserGesture = false
+        s.allowFileAccess = true
+        s.allowContentAccess = true
         applyDesktopAndDarkSettings(s)
 
         CookieManager.getInstance().setAcceptCookie(!tab.isIncognito)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, !tab.isIncognito)
+
+        wv.addJavascriptInterface(
+            WebTransferHelper.BlobBridge(this) { err -> runOnUiThread { reportLiveError(err) } },
+            "BliteDownloader"
+        )
 
         wv.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
-            try {
-                val req = DownloadManager.Request(Uri.parse(url))
-                val fileName = URLUtil.guessFileName(url, contentDisposition, mimetype)
-                req.setMimeType(mimetype)
-                req.addRequestHeader("User-Agent", userAgent)
-                req.setTitle(fileName)
-                req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-                val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                dm.enqueue(req)
-                Toast.makeText(this, "Descargando $fileName", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                reportLiveError("Error de descarga: ${e.message}")
+            WebTransferHelper.handleDownload(
+                context = this,
+                webView = wv,
+                url = url,
+                userAgent = userAgent,
+                contentDisposition = contentDisposition,
+                mimeType = mimetype,
+                onError = { err -> reportLiveError(err) }
+            )
+        }
+
+        wv.setOnLongClickListener {
+            val hit = wv.hitTestResult
+            val imgUrl = hit.extra
+            if ((hit.type == WebView.HitTestResult.IMAGE_TYPE ||
+                 hit.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) && !imgUrl.isNullOrBlank()) {
+                AlertDialog.Builder(this)
+                    .setTitle("Imagen detectada")
+                    .setItems(arrayOf("Descargar imagen", "Copiar enlace de imagen")) { _, which ->
+                        if (which == 0) {
+                            WebTransferHelper.handleDownload(
+                                context = this,
+                                webView = wv,
+                                url = imgUrl,
+                                userAgent = s.userAgentString,
+                                contentDisposition = null,
+                                mimeType = "image/jpeg",
+                                onError = { err -> reportLiveError(err) }
+                            )
+                        } else {
+                            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("ImageUrl", imgUrl))
+                            Toast.makeText(this, R.string.msg_copied, Toast.LENGTH_SHORT).show()
+                        }
+                    }.show()
+                true
+            } else {
+                false
             }
         }
 
@@ -339,6 +415,41 @@ class MainActivity : AppCompatActivity() {
                 if (!title.isNullOrBlank()) {
                     tab.title = title
                     renderTabStrip()
+                }
+            }
+
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                this@MainActivity.fileUploadCallback?.onReceiveValue(null)
+                this@MainActivity.fileUploadCallback = filePathCallback
+                this@MainActivity.pendingFileChooserParams = fileChooserParams
+                val hasCamPerm = ContextCompat.checkSelfPermission(
+                    this@MainActivity, Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!hasCamPerm) {
+                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                } else {
+                    launchHybridFileChooser(true)
+                }
+                return true
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                if (request == null) return
+                runOnUiThread {
+                    val needsCam = request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+                    val hasCam = ContextCompat.checkSelfPermission(
+                        this@MainActivity, Manifest.permission.CAMERA
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (needsCam && !hasCam) {
+                        pendingWebPermissionRequest = request
+                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    } else {
+                        request.grant(request.resources)
+                    }
                 }
             }
         }
@@ -368,6 +479,23 @@ class MainActivity : AppCompatActivity() {
             }
         }
         return wv
+    }
+
+    private fun launchHybridFileChooser(includeCamera: Boolean) {
+        try {
+            val params = pendingFileChooserParams
+            pendingFileChooserParams = null
+            val allowMultiple = params?.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
+            val camUri = if (includeCamera) WebTransferHelper.createCameraFileUri(this) else null
+            pendingCameraUri = camUri
+            val chooser = WebTransferHelper.buildFileChooserIntent(params?.acceptTypes, allowMultiple, camUri)
+            fileChooserLauncher.launch(chooser)
+        } catch (e: Exception) {
+            fileUploadCallback?.onReceiveValue(null)
+            fileUploadCallback = null
+            pendingCameraUri = null
+            reportLiveError("Error al abrir selector: ${e.message}")
+        }
     }
 
     private fun applyDesktopAndDarkSettings(s: WebSettings) {
