@@ -160,6 +160,7 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     bannerVoice.visibility = if (active) View.VISIBLE else View.GONE
                     tvVoiceStatus.text = msg
+                    updateHeadsetTint(active)
                 }
             },
             onResultText = { text ->
@@ -249,12 +250,42 @@ class MainActivity : AppCompatActivity() {
             createNewTab("", select = true)
         }
 
+        updateHeadsetTint(false)
         findViewById<ImageButton>(R.id.btn_nav_headset).setOnClickListener {
             triggerHeadsetVoice()
         }
 
+        findViewById<ImageButton>(R.id.btn_nav_paste).setOnClickListener {
+            pasteClipboardToActiveField()
+        }
+
         tvTabCounter.setOnClickListener { showTabsDialog() }
         findViewById<ImageButton>(R.id.btn_nav_menu).setOnClickListener { showToolsMenu() }
+    }
+
+    private fun updateHeadsetTint(active: Boolean) {
+        val btn = findViewById<ImageButton>(R.id.btn_nav_headset)
+        val colorRes = if (active) R.color.accent_gold else R.color.white_pure
+        btn.setColorFilter(ContextCompat.getColor(this, colorRes))
+    }
+
+    private fun pasteClipboardToActiveField() {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+        if (clip.isBlank()) {
+            Toast.makeText(this, "Portapapeles vacío", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val tab = tabManager.currentTab()
+        val wv = tab?.webView
+        if (wv != null && tab.url.isNotBlank()) {
+            VoiceChatInjector.injectIntoWebChat(wv, clip, false)
+            Toast.makeText(this, "Texto pegado en la página", Toast.LENGTH_SHORT).show()
+        } else {
+            etHomeSearch.setText(clip)
+            etHomeSearch.setSelection(clip.length)
+            Toast.makeText(this, "Texto pegado en búsqueda", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun triggerHeadsetVoice() {
@@ -623,6 +654,7 @@ class MainActivity : AppCompatActivity() {
         window.navigationBarColor = bg
         tvHomeLogo.text = storage.homeTitle
         tvSearchEngine.text = storage.getSearchEngineName()
+        applyNavIconSpacing(storage.navIconSpacingDp)
     }
 
     private fun showQuickAppearanceDialog() {
@@ -680,7 +712,8 @@ class MainActivity : AppCompatActivity() {
             "🔍 Buscar en la página",
             "🕶️ Nueva pestaña incógnito",
             "📜 Historial reciente",
-            "📊 Monitor RAM (${getRamUsageText()})"
+            "📊 Monitor RAM (${getRamUsageText()})",
+            "⚙️ Ajustes personales"
         )
         AlertDialog.Builder(this).setTitle("Utilidades Blite").setItems(items) { _, which ->
             when (which) {
@@ -697,8 +730,80 @@ class MainActivity : AppCompatActivity() {
                 6 -> createNewTab("", select = true, incognito = true)
                 7 -> showHistoryDialog()
                 8 -> Toast.makeText(this, getRamUsageText(), Toast.LENGTH_LONG).show()
+                9 -> showPersonalSettingsDialog()
             }
         }.show()
+    }
+
+    private fun applyNavIconSpacing(spacingDp: Int) {
+        val density = resources.displayMetrics.density
+        val px = (spacingDp * density).toInt()
+        val halfPx = px / 2
+
+        val urlBox = findViewById<View>(R.id.mini_url_box)
+        (urlBox.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+            lp.marginEnd = halfPx
+            urlBox.layoutParams = lp
+        }
+
+        val navIds = intArrayOf(
+            R.id.btn_nav_reload,
+            R.id.btn_nav_back,
+            R.id.btn_nav_forward,
+            R.id.btn_nav_broom,
+            R.id.btn_nav_new_tab,
+            R.id.btn_nav_headset,
+            R.id.btn_nav_paste,
+            R.id.tv_tab_counter,
+            R.id.btn_nav_menu
+        )
+        for (id in navIds) {
+            val v = findViewById<View>(id)
+            (v.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                lp.marginStart = halfPx
+                lp.marginEnd = if (id == R.id.btn_nav_menu) 0 else halfPx
+                v.layoutParams = lp
+            }
+        }
+    }
+
+    private fun showPersonalSettingsDialog() {
+        val initialSpacing = storage.navIconSpacingDp
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(52, 32, 52, 20)
+        }
+        val tvLabel = TextView(this).apply {
+            text = "Distancia entre iconos: ${initialSpacing} dp"
+            textSize = 15f
+            setPadding(0, 0, 0, 20)
+        }
+        val seekBar = android.widget.SeekBar(this).apply {
+            max = 14
+            progress = initialSpacing
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: android.widget.SeekBar?, value: Int, fromUser: Boolean) {
+                    tvLabel.text = "Distancia entre iconos: ${value} dp"
+                    applyNavIconSpacing(value)
+                }
+                override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+            })
+        }
+        container.addView(tvLabel)
+        container.addView(seekBar)
+
+        AlertDialog.Builder(this)
+            .setTitle("Ajustes personales")
+            .setView(container)
+            .setPositiveButton("Guardar") { _, _ ->
+                storage.navIconSpacingDp = seekBar.progress
+                applyNavIconSpacing(seekBar.progress)
+            }
+            .setNegativeButton("Cancelar") { _, _ ->
+                applyNavIconSpacing(initialSpacing)
+            }
+            .show()
     }
 
     private fun showFindInPageDialog() {

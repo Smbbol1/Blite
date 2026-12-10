@@ -17,19 +17,37 @@ class VoiceChatInjector(
     private val onErrorReport: (String) -> Unit
 ) {
     private var recognizer: SpeechRecognizer? = null
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
     var isListening: Boolean = false
         private set
+    private var keepListening: Boolean = false
 
     fun toggleListening() {
-        if (isListening) {
+        if (keepListening || isListening) {
             stop()
         } else {
+            keepListening = true
             start()
         }
     }
 
+    private fun scheduleRestart() {
+        if (!keepListening) return
+        mainHandler.removeCallbacksAndMessages(null)
+        mainHandler.postDelayed({
+            if (keepListening) startInternal()
+        }, 220)
+    }
+
     fun start() {
+        keepListening = true
+        startInternal()
+    }
+
+    private fun startInternal() {
+        if (!keepListening) return
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            keepListening = false
             onErrorReport("Reconocimiento de voz no disponible en este dispositivo.")
             return
         }
@@ -39,7 +57,7 @@ class VoiceChatInjector(
                 setRecognitionListener(object : RecognitionListener {
                     override fun onReadyForSpeech(params: Bundle?) {
                         isListening = true
-                        onListeningState(true, "Escuchando voz...")
+                        onListeningState(true, "Escuchando (toca auricular para apagar)...")
                     }
                     override fun onBeginningOfSpeech() {
                         onListeningState(true, "Habla ahora...")
@@ -47,28 +65,43 @@ class VoiceChatInjector(
                     override fun onRmsChanged(rmsdB: Float) {}
                     override fun onBufferReceived(buffer: ByteArray?) {}
                     override fun onEndOfSpeech() {
-                        onListeningState(true, "Transcribiendo...")
+                        if (keepListening) onListeningState(true, "Procesando frase...")
                     }
                     override fun onError(error: Int) {
                         isListening = false
-                        onListeningState(false, "")
-                        if (error != SpeechRecognizer.ERROR_CLIENT &&
-                            error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                        if (!keepListening) {
+                            onListeningState(false, "")
+                            return
+                        }
+                        if (error == SpeechRecognizer.ERROR_NO_MATCH ||
+                            error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+                            error == SpeechRecognizer.ERROR_CLIENT ||
+                            error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
+                            onListeningState(true, "Escuchando (toca auricular para apagar)...")
+                            scheduleRestart()
+                        } else {
+                            keepListening = false
+                            onListeningState(false, "")
                             onErrorReport("Error de voz (código $error)")
                         }
                     }
                     override fun onResults(results: Bundle?) {
                         isListening = false
-                        onListeningState(false, "")
                         val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         val text = matches?.firstOrNull()?.trim().orEmpty()
                         if (text.isNotEmpty()) onResultText(text)
+                        if (keepListening) {
+                            onListeningState(true, "Escuchando (toca auricular para apagar)...")
+                            scheduleRestart()
+                        } else {
+                            onListeningState(false, "")
+                        }
                     }
                     override fun onPartialResults(partialResults: Bundle?) {
                         val partial = partialResults
                             ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                             ?.firstOrNull().orEmpty()
-                        if (partial.isNotEmpty()) onListeningState(true, partial)
+                        if (partial.isNotEmpty() && keepListening) onListeningState(true, partial)
                     }
                     override fun onEvent(eventType: Int, params: Bundle?) {}
                 })
@@ -77,29 +110,32 @@ class VoiceChatInjector(
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 15000L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 15000L)
             }
             recognizer?.startListening(intent)
         } catch (e: Exception) {
             isListening = false
+            keepListening = false
             onListeningState(false, "")
             onErrorReport("Fallo al iniciar micrófono: ${e.message}")
         }
     }
 
     fun stop() {
+        keepListening = false
         isListening = false
+        mainHandler.removeCallbacksAndMessages(null)
         onListeningState(false, "")
         try {
-            recognizer?.stopListening()
-        } catch (_: Exception) { }
-    }
-
-    fun destroy() {
-        isListening = false
-        try {
+            recognizer?.cancel()
             recognizer?.destroy()
         } catch (_: Exception) { }
         recognizer = null
+    }
+
+    fun destroy() {
+        stop()
     }
 
     companion object {

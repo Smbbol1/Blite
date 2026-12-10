@@ -37,6 +37,10 @@ class StorageHelper(context: Context) {
         get() = prefs.getString("home_title", "Blite") ?: "Blite"
         set(v) = prefs.edit().putString("home_title", v.ifBlank { "Blite" }).apply()
 
+    var navIconSpacingDp: Int
+        get() = prefs.getInt("nav_icon_spacing_dp", 0)
+        set(v) = prefs.edit().putInt("nav_icon_spacing_dp", v).apply()
+
     fun getSearchEngineName(): String = when (searchEngineIndex) {
         1 -> "DuckDuckGo"
         2 -> "Brave"

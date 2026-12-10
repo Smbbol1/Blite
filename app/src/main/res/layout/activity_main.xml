@@ -214,38 +214,6 @@
     </LinearLayout>
 
     <LinearLayout
-        android:id="@+id/tab_strip_bar"
-        android:layout_width="match_parent"
-        android:layout_height="42dp"
-        android:background="@color/bg_primary"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="8dp"
-        android:paddingEnd="4dp">
-
-        <HorizontalScrollView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:scrollbars="none">
-
-            <LinearLayout
-                android:id="@+id/tabs_container"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal" />
-        </HorizontalScrollView>
-
-        <ImageButton
-            android:id="@+id/btn_strip_new_tab"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Nueva pestaña"
-            android:src="@drawable/ic_add" />
-    </LinearLayout>
-
-    <LinearLayout
         android:id="@+id/bottom_nav_bar"
         android:layout_width="match_parent"
         android:layout_height="48dp"
@@ -325,11 +293,19 @@
 
         <ImageButton
             android:id="@+id/btn_nav_headset"
-            android:layout_width="36dp"
+            android:layout_width="34dp"
             android:layout_height="38dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Dictado por voz al chat"
             android:src="@drawable/ic_headset" />
+
+        <ImageButton
+            android:id="@+id/btn_nav_paste"
+            android:layout_width="34dp"
+            android:layout_height="38dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Pegar texto"
+            android:src="@drawable/ic_paste" />
 
         <TextView
             android:id="@+id/tv_tab_counter"
